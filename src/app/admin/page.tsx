@@ -185,6 +185,13 @@ export default function AdminPage() {
     });
   };
 
+  // Split image URLs safely on newlines or commas before a new URL, preserving commas inside Cloudinary transformations (e.g. f_auto,q_auto)
+  const parseImageUrls = (raw: string): string[] =>
+    raw
+      .split(/[\r\n]+|,\s*(?=https?:\/\/|\/)/)
+      .map(u => u.trim())
+      .filter(u => u.length > 0);
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -214,18 +221,12 @@ export default function AdminPage() {
 
         const data = await res.json();
         if (data.secure_url) {
-          // Inject f_auto,q_auto into the stored Cloudinary URL for 95% bandwidth savings
-          const optimizedUrl = data.secure_url.includes('/image/upload/')
-            ? data.secure_url.replace('/image/upload/', '/image/upload/f_auto,q_auto/')
-            : data.secure_url;
-          uploadedUrls.push(optimizedUrl);
+          uploadedUrls.push(data.secure_url);
         }
       }
 
       // Add new URLs to the current form images
-      const existingImages = productForm.images.split(',')
-        .map(u => u.trim())
-        .filter(u => u.length > 0);
+      const existingImages = parseImageUrls(productForm.images);
       const combined = [...existingImages, ...uploadedUrls].join(',');
       setProductForm({ ...productForm, images: combined });
     } catch (err: any) {
@@ -391,7 +392,7 @@ export default function AdminPage() {
         return isNaN(num) || val === '' ? val : num;
       })
       .filter(s => s !== '');
-    const imagesArray = productForm.images.split(',').map(img => img.trim()).filter(img => img.length > 0);
+    const imagesArray = parseImageUrls(productForm.images);
 
     const payload = {
       sku: productForm.sku,
@@ -1268,30 +1269,25 @@ export default function AdminPage() {
                     </div>
 
                     {/* Display preview of currently configured images */}
-                    {productForm.images.trim().length > 0 && (
+                    {parseImageUrls(productForm.images).length > 0 && (
                       <div className="flex flex-wrap gap-2 pt-2">
-                        {productForm.images.split(',').map((imgUrl, index) => {
-                          const url = imgUrl.trim();
-                          if (!url) return null;
-                          return (
-                            <div key={index} className="relative w-16 h-16 border border-black/5 rounded-xl overflow-hidden group">
-                              <img src={url} alt={`Preview ${index}`} className="w-full h-full object-cover" />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = productForm.images.split(',')
-                                    .map(u => u.trim())
-                                    .filter((_, i) => i !== index)
-                                    .join(',');
-                                  setProductForm({...productForm, images: updated});
-                                }}
-                                className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity duration-200"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          );
-                        })}
+                        {parseImageUrls(productForm.images).map((url, index) => (
+                          <div key={index} className="relative w-16 h-16 border border-black/5 rounded-xl overflow-hidden group">
+                            <img src={url} alt={`Preview ${index}`} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = parseImageUrls(productForm.images)
+                                  .filter((_, i) => i !== index)
+                                  .join(',');
+                                setProductForm({...productForm, images: updated});
+                              }}
+                              className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity duration-200"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
